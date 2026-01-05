@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SalesIntelligenceResponse } from '@/types/salesIntelligence';
 
-const WEBHOOK_URL = 'https://orira.app.n8n.cloud/webhook-test/bdcc44f8-86b4-4899-b25f-d43f0955ba5b';
+const WEBHOOK_URL = 'https://orira.app.n8n.cloud/webhook/199778e0-deff-4006-8476-0c6c8c054237';
 
 interface UseSalesIntelligenceReturn {
   data: SalesIntelligenceResponse | null;
@@ -23,11 +23,12 @@ export function useSalesIntelligence(): UseSalesIntelligenceReturn {
     setLastSearch(companyName);
 
     try {
-      const url = new URL(WEBHOOK_URL);
-      url.searchParams.set('company_name', companyName);
-      
-      const response = await fetch(url.toString(), {
-        method: 'GET',
+      const response = await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ companyName }),
       });
 
       if (!response.ok) {
