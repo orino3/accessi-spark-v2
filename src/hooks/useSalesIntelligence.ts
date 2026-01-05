@@ -23,16 +23,16 @@ export function useSalesIntelligence(): UseSalesIntelligenceReturn {
     setLastSearch(companyName);
 
     try {
-      const response = await fetch(WEBHOOK_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ company_name: companyName }),
+      const url = new URL(WEBHOOK_URL);
+      url.searchParams.set('company_name', companyName);
+      
+      const response = await fetch(url.toString(), {
+        method: 'GET',
       });
 
       if (!response.ok) {
-        throw new Error(`Request failed with status ${response.status}`);
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || `Request failed with status ${response.status}`);
       }
 
       const result = await response.json();
