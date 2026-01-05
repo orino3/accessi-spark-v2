@@ -3,9 +3,10 @@ import { ResultsSection } from '@/components/ResultsSection';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { useSalesIntelligence } from '@/hooks/useSalesIntelligence';
+import { DebugPanel } from '@/components/DebugPanel';
 
 const Index = () => {
-  const { data, isLoading, error, search } = useSalesIntelligence();
+  const { data, isLoading, error, search, debugLogs, clearDebugLogs } = useSalesIntelligence();
 
   return (
     <div className="min-h-screen bg-background">
@@ -53,6 +54,9 @@ const Index = () => {
           </p>
         </div>
       </footer>
+
+      {/* DEBUG PANEL - Remove this component when done debugging */}
+      <DebugPanel logs={debugLogs} onClear={clearDebugLogs} />
     </div>
   );
 };
