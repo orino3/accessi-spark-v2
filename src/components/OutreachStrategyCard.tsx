@@ -20,7 +20,7 @@ export function OutreachStrategyCard({ strategy }: OutreachStrategyCardProps) {
   };
 
   return (
-    <Card className="card-shadow hover:card-shadow-hover transition-shadow duration-200 animate-fade-in bg-primary/5 border-primary/20" style={{ animationDelay: '0.3s' }}>
+    <Card className="card-shadow hover:card-shadow-hover transition-shadow duration-200 animate-fade-in" style={{ animationDelay: '0.3s' }}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -39,7 +39,7 @@ export function OutreachStrategyCard({ strategy }: OutreachStrategyCardProps) {
             <User className="h-3.5 w-3.5" />
             Recommended Contact
           </div>
-          <p className="text-sm font-medium">{strategy.recommended_contact}</p>
+          <p className="text-sm font-medium text-foreground">{strategy.recommended_contact}</p>
         </div>
 
         <div className="space-y-1.5">
@@ -47,9 +47,11 @@ export function OutreachStrategyCard({ strategy }: OutreachStrategyCardProps) {
             <Target className="h-3.5 w-3.5" />
             Pitch Angle
           </div>
-          <p className="text-base leading-relaxed font-medium text-white bg-primary p-4 rounded-lg" style={{ color: 'white' }}>
-            {strategy.pitch_angle}
-          </p>
+          <div className="bg-primary p-4 rounded-lg">
+            <p className="text-base leading-relaxed font-medium" style={{ color: 'white' }}>
+              {strategy.pitch_angle}
+            </p>
+          </div>
         </div>
       </CardContent>
     </Card>
