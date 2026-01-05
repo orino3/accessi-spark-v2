@@ -47,7 +47,7 @@ export function OutreachStrategyCard({ strategy }: OutreachStrategyCardProps) {
             <Target className="h-3.5 w-3.5" />
             Pitch Angle
           </div>
-          <p className="text-base leading-relaxed font-medium text-foreground bg-card p-4 rounded-lg border border-border">
+          <p className="text-base leading-relaxed font-medium text-primary-foreground bg-primary p-4 rounded-lg">
             {strategy.pitch_angle}
           </p>
         </div>
