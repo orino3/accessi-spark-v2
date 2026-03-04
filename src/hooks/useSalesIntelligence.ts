@@ -12,6 +12,7 @@ interface UseSalesIntelligenceReturn {
   reset: () => void;
   debugLogs: DebugLog[];
   clearDebugLogs: () => void;
+  lastSearch: string;
 }
 
 export function useSalesIntelligence(): UseSalesIntelligenceReturn {
@@ -63,8 +64,13 @@ export function useSalesIntelligence(): UseSalesIntelligenceReturn {
         throw new Error('Invalid JSON response from API');
       }
 
-      // Check if result is wrapped in a "json" property (n8n webhook format)
-      const actualData = (result as { json?: unknown })?.json ?? result;
+      // If result is an array (n8n sometimes returns array), take first item
+      let unwrapped = result;
+      if (Array.isArray(result)) {
+        unwrapped = result[0];
+      }
+      // Check for n8n .json wrapper
+      const actualData = (unwrapped as { json?: unknown })?.json ?? unwrapped;
       addLog('info', 'Extracted data (after checking for .json wrapper)', actualData);
 
       // Validate the response structure
@@ -111,5 +117,6 @@ export function useSalesIntelligence(): UseSalesIntelligenceReturn {
     reset,
     debugLogs,
     clearDebugLogs,
+    lastSearch,
   };
 }

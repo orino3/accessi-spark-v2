@@ -6,7 +6,7 @@ import { useSalesIntelligence } from '@/hooks/useSalesIntelligence';
 import { DebugPanel } from '@/components/DebugPanel';
 
 const Index = () => {
-  const { data, isLoading, error, search, debugLogs, clearDebugLogs } = useSalesIntelligence();
+  const { data, isLoading, error, search, lastSearch, debugLogs, clearDebugLogs } = useSalesIntelligence();
 
   return (
     <div className="min-h-screen bg-background">
@@ -36,7 +36,7 @@ const Index = () => {
           {error && (
             <ErrorState 
               message={error} 
-              onRetry={() => data === null && search('')} 
+              onRetry={() => search(lastSearch)}
             />
           )}
           
