@@ -1,0 +1,348 @@
+{
+  "name": "Sales Intelligence v2 - 3 Agent Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "4a150896-179b-462d-afc8-d7f84f1caffe",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f1eaf62b-853d-4402-8d97-598d35e833e9",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        300
+      ],
+      "webhookId": "4a150896-179b-462d-afc8-d7f84f1caffe"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "prompt-caching-2024-07-31"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4096, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }], system: [{ type: 'text', text: $json.agent1_system_prompt, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: 'Research the company: ' + $('Webhook').item.json.body.companyName + '. Follow your instructions precisely and return ONLY the JSON object.' }] }) }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "45caebbc-d9d6-4fa0-ab25-affef7d85777",
+      "name": "Agent 1: Company Research",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hQ1wKvGpfRET9iG7",
+          "name": "anth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build system prompts and parse Agent 1 response\nconst companyName = $('Webhook').item.json.body.companyName;\n\n// Agent 1 System Prompt\nconst agent1_system = `You are an expert company and web accessibility researcher for AccessiBe, a leading web accessibility solutions provider.\n\nYour ONLY job: Research the given company and produce a structured intelligence report focused on accessibility compliance.\n\n## Research Instructions\n\n1. **Company Overview**: Find the company's domain, industry, approximate size (employees), and a 1-2 sentence description of what they do.\n\n2. **Accessibility Compliance Status**: \n   - Search for their website and check for accessibility overlays, WCAG compliance statements, or accessibility pages\n   - Look for accessibility-related job postings (signals they're investing in accessibility)\n   - Check if they mention VPAT, Section 508, WCAG, ADA, or EAA compliance\n\n3. **Lawsuit & Legal History**:\n   - Search for \"[company name] ADA lawsuit\" and \"[company name] accessibility lawsuit\"\n   - Search for \"[company name] web accessibility complaint\"\n   - Note any settlements, ongoing cases, or demand letters\n   - If no lawsuits found, explicitly state \"No accessibility lawsuits found\"\n\n4. **Website Analysis**:\n   - Note if the site appears to use any accessibility overlay or widget\n   - Note obvious accessibility issues if visible (missing alt text patterns, contrast issues mentioned in reviews)\n   - Check for an accessibility statement page\n\n## Output Format\nReturn ONLY a valid JSON object with no markdown, no code fences, no explanation:\n{\n  \"company\": {\n    \"name\": \"Official company name\",\n    \"domain\": \"company.com\",\n    \"industry\": \"Industry category\",\n    \"size\": \"Approximate employee count or range\",\n    \"description\": \"1-2 sentence description\"\n  },\n  \"accessibility_intel\": {\n    \"current_status\": \"Detailed assessment of their current accessibility posture\",\n    \"lawsuit_history\": \"Specific lawsuit details or 'No accessibility lawsuits found'\",\n    \"website_notes\": \"Observations about their website's accessibility\"\n  }\n}`;\n\nreturn [{ json: { agent1_system_prompt: agent1_system, companyName: companyName } }];"
+      },
+      "id": "f21178c1-6481-45ea-8753-2c7022399ce0",
+      "name": "Build Agent 1 Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Extract JSON from Claude API response - handles multiple text blocks and markdown fences\nfunction extractJsonFromContent(content) {\n  // Collect all text from all text blocks\n  let allText = '';\n  for (const block of content) {\n    if (block.type === 'text') {\n      allText += '\\n' + block.text;\n    }\n  }\n  \n  // Try to find JSON in code fences first\n  const fenceMatch = allText.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n  if (fenceMatch) {\n    try { return JSON.parse(fenceMatch[1].trim()); } catch(e) {}\n  }\n  \n  // Try to find a JSON object in the text\n  const jsonMatch = allText.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    try { return JSON.parse(jsonMatch[0]); } catch(e) {}\n  }\n  \n  // Try each text block individually\n  for (const block of content) {\n    if (block.type === 'text') {\n      let text = block.text.trim();\n      if (text.startsWith('```')) {\n        text = text.replace(/^```(?:json)?\\n?/, '').replace(/\\n?```$/, '');\n      }\n      try { return JSON.parse(text); } catch(e) {}\n    }\n  }\n  \n  throw new Error('Failed to parse JSON from response: ' + allText.substring(0, 300));\n}\n\nconst response = $('Agent 1: Company Research').item.json;\nconst companyData = extractJsonFromContent(response.content);\n\nconst companyName = companyData.company?.name || $('Webhook').item.json.body.companyName;\nconst industry = companyData.company?.industry || 'Unknown';\nconst companySize = companyData.company?.size || 'Unknown';\n\nconst agent2_system = `You are an expert B2B decision-maker researcher specializing in web accessibility sales targeting.\n\nYour ONLY job: Find the RIGHT people to contact at this company for selling web accessibility solutions. Not just any executives - the people who actually make or influence accessibility purchasing decisions.\n\n## Buying Path Analysis\n\nBefore searching for people, determine the likely BUYING PATH based on company signals:\n\n### Company Size Guidelines:\n- **Under 200 employees**: CEO/Founder or a single VP often makes all tech/compliance decisions. Look for generalist leaders.\n- **200-2,000 employees (mid-market)**: Department heads own decisions. Look for VP/Director of Engineering, Legal Counsel, Head of Product, or Digital Marketing Director.\n- **2,000+ employees (enterprise)**: Specialized roles exist. Look for VP of Digital Accessibility, Head of Compliance, Director of UX, Chief Accessibility Officer, or dedicated accessibility team leads.\n\n### Buying Path Signals:\n- **Legal/Compliance path** (strongest if company has lawsuit history or is in high-risk industry): General Counsel, VP Legal, Chief Compliance Officer, Risk Manager\n- **Engineering/Product path** (strongest if company is tech-forward or has dev teams): CTO, VP Engineering, Head of Product, Director of UX\n- **Marketing/Brand path** (strongest if company emphasizes customer experience or brand reputation): CMO, VP Digital, Head of Customer Experience\n- **Executive path** (strongest for small companies or when accessibility is a board-level concern): CEO, COO, CFO\n\n## Search Instructions\n\n1. For each person, search: \"[Name] [Company] LinkedIn\" to find their LinkedIn profile\n2. Verify they are a CURRENT employee (check that search results confirm current role at this company)\n3. If you cannot verify someone is current with >90% confidence, set linkedin_url to \"NOT_FOUND\" - never guess\n4. Search for public statements about accessibility, inclusion, or digital compliance by each person\n5. Determine an outreach_angle specific to THIS person's role and likely priorities\n\n## Priority Assignment\n- Priority 1: Most likely decision maker based on buying path analysis (only 1 person)\n- Priority 2: Strong influencer or alternative decision maker (1-2 people)\n- Priority 3: Supporting contact or information gatherer (0-1 people)\n\n## Output Format\nReturn ONLY valid JSON, no markdown, no code fences:\n{\n  \"decision_makers\": [\n    {\n      \"name\": \"Full Name\",\n      \"title\": \"Current Job Title\",\n      \"linkedin_url\": \"https://linkedin.com/in/... or NOT_FOUND\",\n      \"relevance\": \"Why this person matters for accessibility sales. Include buying path reasoning.\",\n      \"accessibility_mentions\": [\"Any public quotes or statements about accessibility, inclusion, or compliance\"],\n      \"outreach_angle\": \"Specific approach for THIS person - what would resonate with their role and priorities\",\n      \"priority\": 1\n    }\n  ]\n}\n\nFind 2-4 people. Quality over quantity. Every person must have clear reasoning for why they're included.`;\n\nreturn [{\n  json: {\n    company_data: companyData,\n    agent2_system_prompt: agent2_system,\n    companyName: companyName,\n    industry: industry,\n    companySize: companySize\n  }\n}];"
+      },
+      "id": "89e87b84-6abe-406a-96d7-9a887f4e4500",
+      "name": "Parse Company Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "prompt-caching-2024-07-31"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4096, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 15 }], system: [{ type: 'text', text: $json.agent2_system_prompt, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: 'Find decision makers for accessibility solutions at ' + $json.companyName + ' (Industry: ' + $json.industry + ', Size: ' + $json.companySize + '). Analyze the buying path first, then find the right people. Return ONLY the JSON object.' }] }) }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "166bbf18-7ba0-4f9a-9b79-187b2fa8224e",
+      "name": "Agent 2: Decision Maker Finder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hQ1wKvGpfRET9iG7",
+          "name": "anth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Extract JSON from Claude API response - handles multiple text blocks and markdown fences\nfunction extractJsonFromContent(content) {\n  // Collect all text from all text blocks\n  let allText = '';\n  for (const block of content) {\n    if (block.type === 'text') {\n      allText += '\\n' + block.text;\n    }\n  }\n  \n  // Try to find JSON in code fences first\n  const fenceMatch = allText.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n  if (fenceMatch) {\n    try { return JSON.parse(fenceMatch[1].trim()); } catch(e) {}\n  }\n  \n  // Try to find a JSON object in the text\n  const jsonMatch = allText.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    try { return JSON.parse(jsonMatch[0]); } catch(e) {}\n  }\n  \n  // Try each text block individually\n  for (const block of content) {\n    if (block.type === 'text') {\n      let text = block.text.trim();\n      if (text.startsWith('```')) {\n        text = text.replace(/^```(?:json)?\\n?/, '').replace(/\\n?```$/, '');\n      }\n      try { return JSON.parse(text); } catch(e) {}\n    }\n  }\n  \n  throw new Error('Failed to parse JSON from response: ' + allText.substring(0, 300));\n}\n\nconst response = $('Agent 2: Decision Maker Finder').item.json;\nconst companyData = $('Parse Company Data').item.json.company_data;\nconst peopleData = extractJsonFromContent(response.content);\n\nconst agent3_system = `You are an expert B2B sales strategist specializing in web accessibility solutions for AccessiBe.\n\nYou will receive company intelligence and decision maker profiles. Your job is to craft a precise, actionable outreach strategy.\n\n## AccessiBe Product Catalog\n\n### accessWidget\n- AI-powered accessibility overlay\n- Price: $490-$3,990/year depending on page count\n- Best for: SMBs, quick deployment, companies needing immediate compliance\n- Key selling point: Goes live in minutes, AI-powered, covers WCAG 2.1 AA\n- Buyer persona: Non-technical decision makers, marketing, legal wanting quick fix\n\n### accessServices  \n- Expert manual remediation + ongoing monitoring\n- Price: Custom (enterprise pricing, typically $15k+/year)\n- Includes: $15,000 litigation support pledge\n- Best for: Enterprise companies, those with active lawsuits, regulated industries\n- Key selling point: Human expert remediation, litigation protection, full VPAT/ACR\n- Buyer persona: Legal teams, compliance officers, enterprise IT\n\n### accessFlow\n- Developer-first native accessibility toolkit\n- Price: Custom (based on team size)\n- Best for: Tech companies with development teams who want to build accessibility in\n- Key selling point: Shift-left approach, CI/CD integration, developer tools\n- Buyer persona: CTOs, VP Engineering, development team leads\n\n## Industry Lawsuit Risk Data\n- Restaurants/Food: 30.49% of ADA digital lawsuits\n- Fashion/Apparel: 28.80%\n- E-commerce overall: ~70% of all digital ADA lawsuits\n- Healthcare: Growing rapidly\n- Education: Section 508 requirements increasing enforcement\n- Finance/Banking: WCAG compliance increasingly expected by regulators\n\n## EAA (European Accessibility Act)\n- Deadline: June 28, 2025 (ALREADY PASSED - companies should be compliant NOW)\n- Affects: Any company serving EU customers digitally\n- Non-compliance penalties vary by member state\n\n## Strategy Instructions\n\n1. **Recommend ONE primary product** based on company profile (size, industry, technical maturity, risk level)\n2. **Set urgency level** (High/Medium/Low) with SPECIFIC reasoning - not generic\n3. **Create per-person approach** for each decision maker with a specific opening line\n4. **Prepare objection responses** based on likely pushback from this type of company\n5. **Identify the recommended first contact** - the person most likely to respond and champion internally\n\n## Output Format\nReturn ONLY valid JSON, no markdown, no code fences:\n{\n  \"outreach_strategy\": {\n    \"pitch_angle\": \"The core pitch in 2-3 sentences tailored to this company's specific situation\",\n    \"urgency_level\": \"High|Medium|Low\",\n    \"urgency_reasoning\": \"Specific reasons why this urgency level - cite data, deadlines, or company-specific factors\",\n    \"recommended_contact\": \"Name - Title (why they should be contacted first)\",\n    \"recommended_product\": \"accessWidget|accessServices|accessFlow\",\n    \"per_person_strategy\": [\n      {\n        \"name\": \"Person Name\",\n        \"role\": \"Their Title\",\n        \"approach\": \"How to approach this specific person - what angle, what pain points to hit\",\n        \"opening_line\": \"A specific, personalized opening line for outreach to this person\"\n      }\n    ],\n    \"objection_prep\": \"2-3 likely objections from this type of company and how to counter them\"\n  }\n}`;\n\nreturn [{\n  json: {\n    company_data: companyData,\n    people_data: peopleData,\n    agent3_system_prompt: agent3_system\n  }\n}];"
+      },
+      "id": "18a03bef-255e-4711-ac2e-405f532bdfb7",
+      "name": "Parse Decision Makers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "prompt-caching-2024-07-31"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4096, system: [{ type: 'text', text: $json.agent3_system_prompt, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: 'Create an outreach strategy based on this data:\\n\\nCOMPANY DATA:\\n' + JSON.stringify($json.company_data, null, 2) + '\\n\\nDECISION MAKERS:\\n' + JSON.stringify($json.people_data, null, 2) + '\\n\\nReturn ONLY the JSON object.' }] }) }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "1285c7f0-e695-44fd-8aa4-4af48e9cc7f3",
+      "name": "Agent 3: Outreach Strategist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hQ1wKvGpfRET9iG7",
+          "name": "anth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Extract JSON from Claude API response - handles multiple text blocks and markdown fences\nfunction extractJsonFromContent(content) {\n  // Collect all text from all text blocks\n  let allText = '';\n  for (const block of content) {\n    if (block.type === 'text') {\n      allText += '\\n' + block.text;\n    }\n  }\n  \n  // Try to find JSON in code fences first\n  const fenceMatch = allText.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n  if (fenceMatch) {\n    try { return JSON.parse(fenceMatch[1].trim()); } catch(e) {}\n  }\n  \n  // Try to find a JSON object in the text\n  const jsonMatch = allText.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    try { return JSON.parse(jsonMatch[0]); } catch(e) {}\n  }\n  \n  // Try each text block individually\n  for (const block of content) {\n    if (block.type === 'text') {\n      let text = block.text.trim();\n      if (text.startsWith('```')) {\n        text = text.replace(/^```(?:json)?\\n?/, '').replace(/\\n?```$/, '');\n      }\n      try { return JSON.parse(text); } catch(e) {}\n    }\n  }\n  \n  throw new Error('Failed to parse JSON from response: ' + allText.substring(0, 300));\n}\n\nconst companyData = $('Parse Decision Makers').item.json.company_data;\nconst peopleData = $('Parse Decision Makers').item.json.people_data;\nconst agent3Response = $('Agent 3: Outreach Strategist').item.json;\nconst strategyData = extractJsonFromContent(agent3Response.content);\n\n// Handle both { outreach_strategy: {...} } and direct {...} formats\nconst strategy = strategyData.outreach_strategy || strategyData;\n\nconst finalResponse = {\n  company: companyData.company,\n  accessibility_intel: companyData.accessibility_intel,\n  decision_makers: peopleData.decision_makers || [],\n  outreach_strategy: {\n    pitch_angle: strategy.pitch_angle || '',\n    urgency_level: strategy.urgency_level || 'Medium',\n    recommended_contact: strategy.recommended_contact || '',\n    recommended_product: strategy.recommended_product || undefined,\n    urgency_reasoning: strategy.urgency_reasoning || undefined,\n    per_person_strategy: strategy.per_person_strategy || undefined,\n    objection_prep: strategy.objection_prep || undefined\n  }\n};\n\nreturn [{ json: finalResponse }];"
+      },
+      "id": "bbef7df1-9b4a-4924-a040-d4a48155b824",
+      "name": "Combine & Respond",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processing', request_id: $('Webhook').item.json.body?.request_id || $execution.id, poll_url: 'https://orira.app.n8n.cloud/webhook/05dc5461-2602-4a67-8b47-9ade1a228028?request_id=' + ($('Webhook').item.json.body?.request_id || $execution.id) }) }}",
+        "options": {}
+      },
+      "id": "bae3cc5f-8219-406b-a2b1-1d7b5ed75c89",
+      "name": "Respond Immediately",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        330,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://orira.app.n8n.cloud/webhook/05dc5461-2602-4a67-8b47-9ade1a228028",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ request_id: $('Webhook').item.json.query?.request_id || $('Webhook').item.json.body?.request_id || $execution.id, data: $json }) }}"
+      },
+      "id": "e57e627b-7420-4985-971c-98d2a8bbff9f",
+      "name": "Store Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond Immediately",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Agent 1 Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agent 1 Prompt": {
+      "main": [
+        [
+          {
+            "node": "Agent 1: Company Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent 1: Company Research": {
+      "main": [
+        [
+          {
+            "node": "Parse Company Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Company Data": {
+      "main": [
+        [
+          {
+            "node": "Agent 2: Decision Maker Finder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent 2: Decision Maker Finder": {
+      "main": [
+        [
+          {
+            "node": "Parse Decision Makers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Decision Makers": {
+      "main": [
+        [
+          {
+            "node": "Agent 3: Outreach Strategist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent 3: Outreach Strategist": {
+      "main": [
+        [
+          {
+            "node": "Combine & Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine & Respond": {
+      "main": [
+        [
+          {
+            "node": "Store Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

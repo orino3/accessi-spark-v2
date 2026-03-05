@@ -3,6 +3,9 @@ export interface DecisionMaker {
   title: string;
   linkedin_url: string;
   relevance: string;
+  accessibility_mentions?: string[];
+  outreach_angle?: string;
+  priority?: number;
 }
 
 export interface Company {
@@ -19,10 +22,21 @@ export interface AccessibilityIntel {
   website_notes: string;
 }
 
+export interface PerPersonStrategy {
+  name: string;
+  role: string;
+  approach: string;
+  opening_line: string;
+}
+
 export interface OutreachStrategy {
   pitch_angle: string;
   urgency_level: 'High' | 'Medium' | 'Low' | string;
   recommended_contact: string;
+  recommended_product?: string;
+  urgency_reasoning?: string;
+  per_person_strategy?: PerPersonStrategy[];
+  objection_prep?: string;
 }
 
 export interface SalesIntelligenceResponse {
